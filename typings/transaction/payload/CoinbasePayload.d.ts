@@ -1,3 +1,5 @@
+import { BN } from '../../crypto/BN';
+
 /**
  * @typedef {Object} CoinbasePayloadJSON
  * @property {number} version
@@ -5,6 +7,10 @@
  * @property {string} merkleRootMNList
  * @property {string} merkleRootQuorums
  * @property {string} merkleRootAssetUnlocks
+ * @property {string} [blockSizeControl] Version 5 unsigned decimal integer.
+ * @property {string} [blockSizeBuffer] Version 5 unsigned decimal integer.
+ * @property {number} [blockSizeCounted]
+ * @property {string} [merkleRootWitnesses]
  */
 export type CoinbasePayloadJSON = {
   version: number;
@@ -12,6 +18,15 @@ export type CoinbasePayloadJSON = {
   merkleRootMNList: string;
   merkleRootQuorums: string;
   merkleRootAssetUnlocks?: string;
+  blockSizeControl?: string;
+  blockSizeBuffer?: string;
+  blockSizeCounted?: number;
+  merkleRootWitnesses?: string;
+};
+
+type CoinbasePayloadJSONInput = Omit<CoinbasePayloadJSON, 'blockSizeControl' | 'blockSizeBuffer'> & {
+  blockSizeControl?: string | number;
+  blockSizeBuffer?: string | number;
 };
 
 /**
@@ -21,6 +36,10 @@ export type CoinbasePayloadJSON = {
  * @property {string} merkleRootMNList
  * @property {string} merkleRootQuorums
  * @property {string} merkleRootAssetUnlocks
+ * @property {BN} [blockSizeControl]
+ * @property {BN} [blockSizeBuffer]
+ * @property {number} [blockSizeCounted]
+ * @property {string} [merkleRootWitnesses]
  */
 export class CoinbasePayload {
   /**
@@ -32,10 +51,10 @@ export class CoinbasePayload {
 
   /**
    * Create new instance of payload from JSON
-   * @param {string|CoinbasePayloadJSON} payloadJson
+   * @param {string|CoinbasePayloadJSONInput} payloadJson
    * @return {CoinbasePayload}
    */
-  static fromJSON(payloadJson: string | CoinbasePayloadJSON): CoinbasePayload;
+  static fromJSON(payloadJson: string | CoinbasePayloadJSONInput): CoinbasePayload;
 
   /**
    * Validates payload data
@@ -66,4 +85,8 @@ export class CoinbasePayload {
   merkleRootMNList: string;
   merkleRootQuorums: string;
   merkleRootAssetUnlocks?: string;
+  blockSizeControl?: BN;
+  blockSizeBuffer?: BN;
+  blockSizeCounted?: number;
+  merkleRootWitnesses?: string;
 }

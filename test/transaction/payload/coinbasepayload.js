@@ -422,3 +422,121 @@ describe('CoinbasePayload version 4 (Core V24)', function () {
     });
   });
 });
+
+describe('CoinbasePayload version 5 (Core V25)', function () {
+  var fixture = require('../../fixtures/core25-coinbase.json');
+  var wire = Buffer.from(fixture.extraPayload, 'hex');
+
+  it('round-trips the regtest payload and coinbase transaction', function () {
+    var payload = CoinbasePayload.fromBuffer(wire);
+    expect(payload.version).to.equal(5);
+    expect(payload.height).to.equal(fixture.height);
+    expect(payload.blockSizeControl).to.be.an.instanceOf(BN);
+    expect(payload.blockSizeControl.toString(10)).to.equal(fixture.blockSizeControl);
+    expect(payload.blockSizeBuffer).to.be.an.instanceOf(BN);
+    expect(payload.blockSizeBuffer.toString(10)).to.equal(fixture.blockSizeBuffer);
+    expect(payload.blockSizeCounted).to.equal(fixture.blockSizeCounted);
+    expect(payload.merkleRootWitnesses).to.equal(fixture.merkleRootWitnesses);
+    expect(payload.toBuffer()).to.deep.equal(wire);
+
+    var tx = new DashcoreLib.Transaction(fixture.coinbaseHex);
+    expect(tx.id).to.equal(fixture.coinbaseTxId);
+    expect(tx.toBuffer().toString('hex')).to.equal(fixture.coinbaseHex);
+
+    var block = DashcoreLib.Block.fromString(fixture.blockHex);
+    expect(block.id).to.equal(fixture.blockHash);
+    expect(block.toBuffer().toString('hex')).to.equal(fixture.blockHex);
+  });
+
+  it('preserves full-width integers through wire, JSON text, and copy', function () {
+    var boundaryWire = Buffer.concat([
+      wire.slice(0, -92),
+      Buffer.from('efcdab0000000000', 'hex'),
+      wire.slice(-84, -52),
+      // 2^53 + 1, uint64 max, and uint32 max in little-endian order.
+      Buffer.from('0100000000002000ffffffffffffffffffffffff', 'hex'),
+      wire.slice(-32),
+    ]);
+    var payload = CoinbasePayload.fromBuffer(boundaryWire);
+    var json = JSON.parse(JSON.stringify(payload));
+
+    expect(json.blockSizeControl).to.equal('9007199254740993');
+    expect(json.blockSizeBuffer).to.equal('18446744073709551615');
+    expect(json.blockSizeCounted).to.equal(0xffffffff);
+    expect(json.merkleRootWitnesses).to.equal(fixture.merkleRootWitnesses);
+    expect(json.assetLockedAmount).to.equal('abcdef');
+    expect(CoinbasePayload.fromJSON(json).toBuffer()).to.deep.equal(boundaryWire);
+
+    var copy = payload.copy();
+    expect(copy.toBuffer()).to.deep.equal(boundaryWire);
+    expect(copy.blockSizeControl).not.to.equal(payload.blockSizeControl);
+    expect(copy.blockSizeBuffer).not.to.equal(payload.blockSizeBuffer);
+  });
+
+  it('accepts safe JSON numbers for the new unsigned integers', function () {
+    var json = Object.assign(CoinbasePayload.fromBuffer(wire).toJSON(), {
+      blockSizeControl: 0,
+      blockSizeBuffer: Number.MAX_SAFE_INTEGER,
+      blockSizeCounted: 0,
+    });
+    var payload = CoinbasePayload.fromJSON(json);
+    expect(payload.toJSON().blockSizeControl).to.equal('0');
+    expect(payload.toJSON().blockSizeBuffer).to.equal('9007199254740991');
+    expect(payload.blockSizeCounted).to.equal(0);
+  });
+
+  it('requires all 52 bytes of the new fields and rejects trailing bytes', function () {
+    [0, 7, 15, 19, 20, 51].forEach(function (length) {
+      expect(function () {
+        CoinbasePayload.fromBuffer(wire.slice(0, wire.length - 52 + length));
+      }).to.throw();
+    });
+    expect(function () {
+      CoinbasePayload.fromBuffer(Buffer.concat([wire, Buffer.from([0])]));
+    }).to.throw('raw payload is bigger than expected');
+  });
+
+  it('rejects invalid JSON fields', function () {
+    var json = CoinbasePayload.fromBuffer(wire).toJSON();
+    function rejects(field, values) {
+      values.forEach(function (value) {
+        expect(function () {
+          CoinbasePayload.fromJSON(Object.assign({}, json, { [field]: value }));
+        }).to.throw(field);
+      });
+    }
+
+    ['blockSizeControl', 'blockSizeBuffer'].forEach(function (field) {
+      rejects(field, [undefined, null, '', '-1', '1.5', '0xff', '1e3', -1, 1.5,
+        Number.MAX_SAFE_INTEGER + 1, '18446744073709551616']);
+    });
+    rejects('blockSizeCounted', [undefined, null, -1, 1.5, '1', 0x100000000]);
+    rejects('merkleRootWitnesses', [undefined, null, '', 'ab'.repeat(31), 'gg'.repeat(32), 'ab'.repeat(33)]);
+  });
+
+  it('rejects assetLockedAmount above uint64 in JSON', function () {
+    var json = CoinbasePayload.fromBuffer(wire).toJSON();
+    json.assetLockedAmount = '10000000000000000';
+    expect(function () {
+      CoinbasePayload.fromJSON(json);
+    }).to.throw('Expect assetLockedAmount to be an unsigned 64-bit BN');
+  });
+
+  it('rejects assetLockedAmount above uint64 when serializing', function () {
+    var payload = CoinbasePayload.fromBuffer(wire);
+    payload.assetLockedAmount = new BN(1).shln(64);
+    expect(function () {
+      payload.toBuffer();
+    }).to.throw('Expect assetLockedAmount to be an unsigned 64-bit BN');
+  });
+
+  it('validates unsigned BN fields before serializing a payload instance', function () {
+    ['blockSizeControl', 'blockSizeBuffer'].forEach(function (field) {
+      [0, new BN(-1), new BN('18446744073709551616', 10)].forEach(function (value) {
+        var payload = CoinbasePayload.fromBuffer(wire);
+        payload[field] = value;
+        expect(function () { payload.toBuffer(); }).to.throw(field);
+      });
+    });
+  });
+});

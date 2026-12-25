@@ -6,6 +6,9 @@ import { BN } from '../../crypto/BN';
  * @property {number} height
  * @property {string} merkleRootMNList
  * @property {string} merkleRootQuorums
+ * @property {number} [bestCLHeight]
+ * @property {string} [bestCLSignature]
+ * @property {BN} [assetLockedAmount] Serializes to a hexadecimal string.
  * @property {string} merkleRootAssetUnlocks
  * @property {string} [blockSizeControl] Version 5 unsigned decimal integer.
  * @property {string} [blockSizeBuffer] Version 5 unsigned decimal integer.
@@ -17,6 +20,9 @@ export type CoinbasePayloadJSON = {
   height: number;
   merkleRootMNList: string;
   merkleRootQuorums: string;
+  bestCLHeight?: number;
+  bestCLSignature?: string;
+  assetLockedAmount?: BN;
   merkleRootAssetUnlocks?: string;
   blockSizeControl?: string;
   blockSizeBuffer?: string;
@@ -24,7 +30,13 @@ export type CoinbasePayloadJSON = {
   merkleRootWitnesses?: string;
 };
 
-type CoinbasePayloadJSONInput = Omit<CoinbasePayloadJSON, 'blockSizeControl' | 'blockSizeBuffer'> & {
+type CoinbasePayloadJSONInput = Omit<
+  CoinbasePayloadJSON,
+  'bestCLSignature' | 'assetLockedAmount' | 'blockSizeControl' | 'blockSizeBuffer'
+> & {
+  bestCLSignature?: string | Buffer;
+  // A hexadecimal string is accepted from version 5 on.
+  assetLockedAmount?: BN | string;
   blockSizeControl?: string | number;
   blockSizeBuffer?: string | number;
 };
@@ -35,6 +47,9 @@ type CoinbasePayloadJSONInput = Omit<CoinbasePayloadJSON, 'blockSizeControl' | '
  * @property {number} height
  * @property {string} merkleRootMNList
  * @property {string} merkleRootQuorums
+ * @property {number} [bestCLHeight]
+ * @property {Buffer} [bestCLSignature]
+ * @property {BN} [assetLockedAmount]
  * @property {string} merkleRootAssetUnlocks
  * @property {BN} [blockSizeControl]
  * @property {BN} [blockSizeBuffer]
@@ -84,6 +99,9 @@ export class CoinbasePayload {
   height: number;
   merkleRootMNList: string;
   merkleRootQuorums: string;
+  bestCLHeight?: number;
+  bestCLSignature?: Buffer;
+  assetLockedAmount?: BN;
   merkleRootAssetUnlocks?: string;
   blockSizeControl?: BN;
   blockSizeBuffer?: BN;
